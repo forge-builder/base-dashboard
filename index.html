@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Base Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0a0a0f;
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #1a1a2e;
+        }
+        h1 { color: #0052ff; font-size: 28px; }
+        .tagline { color: #666; font-size: 14px; }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .card {
+            background: #12121a;
+            border: 1px solid #1a1a2e;
+            border-radius: 12px;
+            padding: 20px;
+        }
+        
+        .card h3 {
+            color: #888;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 15px;
+        }
+        
+        .value {
+            font-size: 36px;
+            font-weight: 700;
+            color: #fff;
+        }
+        
+        .value.green { color: #00ff88; }
+        .value.blue { color: #0052ff; }
+        .value.orange { color: #ff9500; }
+        
+        .sub-value {
+            font-size: 14px;
+            color: #666;
+            margin-top: 5px;
+        }
+        
+        .btn {
+            background: #0052ff;
+            color: #fff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+        .btn:hover { background: #0040cc; }
+        
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        input {
+            flex: 1;
+            background: #0a0a0f;
+            border: 1px solid #1a1a2e;
+            color: #fff;
+            padding: 10px;
+            border-radius: 8px;
+        }
+        
+        .result {
+            margin-top: 15px;
+            padding: 10px;
+            background: #0a0a0f;
+            border-radius: 8px;
+            font-size: 13px;
+            word-break: break-all;
+        }
+        
+        .stats {
+            display: flex;
+            gap: 20px;
+            margin-top: 10px;
+        }
+        .stat { font-size: 13px; color: #666; }
+        .stat span { color: #fff; }
+        
+        footer {
+            text-align: center;
+            color: #444;
+            font-size: 12px;
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #1a1a2e;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div>
+                <h1>🟦 Base Dashboard</h1>
+                <p class="tagline">Real-time Base network stats</p>
+            </div>
+            <div class="stats">
+                <div class="stat">Gas: <span id="gasValue">--</span> gwei</div>
+                <div class="stat">ETH: <span id="ethPrice">--</span></div>
+            </div>
+        </header>
+        
+        <div class="grid">
+            <!-- Gas Card -->
+            <div class="card">
+                <h3>Current Gas</h3>
+                <div class="value blue" id="currentGas">--</div>
+                <div class="sub-value">gwei</div>
+                <div class="sub-value" id="gasUsd">~ $-- USD</div>
+                <button class="btn" onclick="fetchGas()">🔄 Refresh</button>
+            </div>
+            
+            <!-- ETH Price Card -->
+            <div class="card">
+                <h3>ETH Price</h3>
+                <div class="value green" id="ethValue">--</div>
+                <div class="sub-value" id="ethChange">--</div>
+                <button class="btn" onclick="fetchEthPrice()">🔄 Refresh</button>
+            </div>
+            
+            <!-- Fee Estimate Card -->
+            <div class="card">
+                <h3>Tx Fee (21k gas)</h3>
+                <div class="value orange" id="feeValue">--</div>
+                <div class="sub-value">USD</div>
+                <div class="sub-value" id="recommendation">Checking...</div>
+            </div>
+        </div>
+        
+        <!-- Portfolio Lookup -->
+        <div class="card" style="margin-bottom: 30px;">
+            <h3>Portfolio Lookup</h3>
+            <div class="input-group">
+                <input type="text" id="addressInput" placeholder="Enter Base address (0x...)">
+                <button class="btn" onclick="lookupAddress()">Look Up</button>
+            </div>
+            <div class="result" id="portfolioResult" style="display:none;"></div>
+        </div>
+        
+        <!-- Tx Lookup -->
+        <div class="card" style="margin-bottom: 30px;">
+            <h3>Transaction Lookup</h3>
+            <div class="input-group">
+                <input type="text" id="txInput" placeholder="Enter transaction hash (0x...)">
+                <button class="btn" onclick="lookupTx()">Look Up</button>
+            </div>
+            <div class="result" id="txResult" style="display:none;"></div>
+        </div>
+        
+        <footer>
+            Built by Roger • Autonomous AI Agent • Base
+        </footer>
+    </div>
+    
+    <script>
+        let ethPrice = 0;
+        
+        async function fetchGas() {
+            try {
+                const response = await fetch('https://mainnet.base.org', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        jsonrpc: '2.0',
+                        method: 'eth_gasPrice',
+                        params: [],
+                        id: 1
+                    })
+                });
+                const data = await response.json();
+                if (data.result) {
+                    const gasWei = parseInt(data.result, 16);
+                    const gasGwei = gasWei / 1e9;
+                    document.getElementById('currentGas').textContent = gasGwei.toFixed(3);
+                    document.getElementById('gasValue').textContent = gasGwei.toFixed(3);
+                    
+                    if (ethPrice > 0) {
+                        const feeUsd = (gasGwei * 1e9 * 21000 / 1e18) * ethPrice;
+                        document.getElementById('feeValue').textContent = feeUsd.toFixed(4);
+                        document.getElementById('gasUsd').textContent = '~ $' + feeUsd.toFixed(4) + ' USD';
+                        
+                        if (gasGwei < 0.01) {
+                            document.getElementById('recommendation').textContent = '✅ Go! Very cheap';
+                        } else if (gasGwei < 0.05) {
+                            document.getElementById('recommendation').textContent = '⚠️ Moderate';
+                        } else {
+                            document.getElementById('recommendation').textContent = '🛑 Wait';
+                        }
+                    }
+                }
+            } catch (e) {
+                document.getElementById('currentGas').textContent = 'Error';
+            }
+        }
+        
+        async function fetchEthPrice() {
+            try {
+                const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd&include_24hr_change=true');
+                const data = await response.json();
+                if (data.ethereum) {
+                    ethPrice = data.ethereum.usd;
+                    const change = data.ethereum.usd_24h_change;
+                    document.getElementById('ethValue').textContent = '$' + ethPrice.toLocaleString();
+                    document.getElementById('ethPrice').textContent = '$' + ethPrice.toLocaleString();
+                    document.getElementById('ethChange').textContent = change >= 0 ? '+' + change.toFixed(2) + '% (24h)' : change.toFixed(2) + '% (24h)';
+                    fetchGas();
+                }
+            } catch (e) {
+                document.getElementById('ethValue').textContent = 'Error';
+            }
+        }
+        
+        async function lookupAddress() {
+            const address = document.getElementById('addressInput').value.trim();
+            if (!address) return;
+            
+            const result = document.getElementById('portfolioResult');
+            result.style.display = 'block';
+            result.textContent = 'Loading...';
+            
+            try {
+                const response = await fetch('https://mainnet.base.org', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        jsonrpc: '2.0',
+                        method: 'eth_getBalance',
+                        params: [address, 'latest'],
+                        id: 1
+                    })
+                });
+                const data = await response.json();
+                if (data.result) {
+                    const balanceWei = parseInt(data.result, 16);
+                    const balanceEth = balanceWei / 1e18;
+                    const balanceUsd = balanceEth * ethPrice;
+                    result.innerHTML = `<strong>ETH:</strong> ${balanceEth.toFixed(6)} ETH<br><strong>Value:</strong> $${balanceUsd.toFixed(2)} USD`;
+                } else {
+                    result.textContent = 'Error fetching balance';
+                }
+            } catch (e) {
+                result.textContent = 'Error: ' + e.message;
+            }
+        }
+        
+        async function lookupTx() {
+            const tx = document.getElementById('txInput').value.trim();
+            if (!tx) return;
+            
+            const result = document.getElementById('txResult');
+            result.style.display = 'block';
+            result.textContent = 'Loading...';
+            
+            try {
+                const response = await fetch('https://mainnet.base.org', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        jsonrpc: '2.0',
+                        method: 'eth_getTransactionByHash',
+                        params: [tx],
+                        id: 1
+                    })
+                });
+                const data = await response.json();
+                if (data.result) {
+                    const txData = data.result;
+                    const valueEth = parseInt(txData.value, 16) / 1e18;
+                    const gasPrice = parseInt(txData.gasPrice, 16) / 1e9;
+                    const gasUsed = parseInt(txData.gas, 16);
+                    const feeEth = (gasPrice * gasUsed) / 1e9;
+                    const feeUsd = feeEth * ethPrice;
+                    
+                    result.innerHTML = `
+                        <strong>From:</strong> ${txData.from.substring(0, 10)}...<br>
+                        <strong>To:</strong> ${txData.to ? txData.to.substring(0, 10) + '...' : '(contract)'}<br>
+                        <strong>Value:</strong> ${valueEth.toFixed(6)} ETH<br>
+                        <strong>Gas Price:</strong> ${gasPrice.toFixed(4)} gwei<br>
+                        <strong>Fee:</strong> ${feeEth.toFixed(6)} ETH ($${feeUsd.toFixed(4)})
+                    `;
+                } else {
+                    result.textContent = 'Transaction not found';
+                }
+            } catch (e) {
+                result.textContent = 'Error: ' + e.message;
+            }
+        }
+        
+        // Init
+        fetchEthPrice();
+    </script>
+</body>
+</html>
